@@ -6,11 +6,12 @@ After a successful build, this script:
   1. Scans out/target/product/<device>/ for the newest full ROM .zip
      (ignoring ota, fastboot, target-files) plus boot.img, vbmeta.img, v_boot.img.
   2. Detects ROM name, version, Android version, build date/time from
-     build.prop and the zip filename.
+     zip filename and build.prop.
   3. Uploads files to Pixeldrain and GoFile (4 MB chunked streaming,
      parallel workers, up to 3 retries per file).
-  4. Posts a clean Telegram release message with download buttons
-     (Pixeldrain & GoFile) for ROM, Boot, Vbmeta, V_Boot.
+  4. Posts a clean Telegram release message with banner image and inline
+     download buttons (Pixeldrain & GoFile) for ROM, Boot, Vbmeta, V_Boot,
+     plus a Flashing Guide button.
 
 Usage:
     python3 release.py             # full scan, upload, and Telegram post
@@ -24,7 +25,7 @@ Configuration:
       PIXELDRAIN_API_KEY - Pixeldrain API key
       GOFILE_API_KEY   - GoFile API key
       DEVICE_CODENAME  - device codename (default: veux)
-      MAINTAINER       - your maintainer name
+      MAINTAINER       - your maintainer name (default: MinitxT)
       BUILD_TYPE       - Unofficial / Official
 """
 
@@ -101,8 +102,6 @@ def paint(text: str, color: str, bold: bool = False) -> str:
 def esc(s) -> str:
     return html.escape(str(s), quote=False)
 
-
-
 # ==================== SCANNING & DETECTION ====================
 def find_product_dir(device: str):
     if PRODUCT_DIR_OVERRIDE and os.path.isdir(PRODUCT_DIR_OVERRIDE):
@@ -150,7 +149,6 @@ def find_latest_full_zip(product_dir: str):
 
 
 def find_sidecar_files(product_dir: str):
-    """Find boot.img, vbmeta.img, v_boot.img in product_dir."""
     pdir = Path(product_dir)
     result = {}
     for fname in ("boot.img", "vbmeta.img", "v_boot.img"):
@@ -178,44 +176,17 @@ def read_build_props(product_dir: str):
     return props
 
 
-def detect_rom_details(zip_path: str, props: dict):
-    rom_name = ROM_NAME_OVERRIDE or ""
-    version = ROM_VERSION_OVERRIDE or ""
-    android = ANDROID_VERSION_OVERRIDE or ""
-    build_date = ""
-    build_time = ""
-
-    if props:
-        if not rom_name:
-            for k in ("ro.lineage.version", "ro.modversion", "ro.rom.version",
-                      "ro.build.display.id", "ro.product.system.version"):
-                if k in props and props[k]:
-                    rom_name = props[k]
-                    break
-        if not version:
-            for k in ("ro.lineage.version", "ro.modversion"):
-                if k in props and props[k]:
-                    m = re.search(r"(\d[\d.\w-]+)", props[k])
-                    if m:
-                        version = m.group(1)
-                        break
-        if not android:
-            android = props.get("ro.build.version.release", "")
-        if not build_date:
-            build_date = props.get("ro.build.date", "")
-        if not build_time:
-            build_time = props.get("ro.build.time", "")
 
 def parse_filename_details(zip_path: str, device: str) -> dict:
     """Parse ROM name, version, date, time, build type from zip filename.
-    
+
     Examples:
         PixelOS_veux-17.0-20260923-1116-initial-install.zip
         aosp-calcite-unofficial-veux-20261126-userdebug-
     """
-    name = Path(zip_path).stem  # filename without extension
+    name = Path(zip_path).stem
     parts = re.split(r"[-_]", name)
-    
+
     result = {
         "rom_name": "",
         "version": "",
@@ -224,63 +195,58 @@ def parse_filename_details(zip_path: str, device: str) -> dict:
         "build_type": "",
         "variant": "",
     }
-    
+
     # Find device position in parts
     device_idx = None
     for i, p in enumerate(parts):
         if p.lower() == device.lower():
             device_idx = i
             break
-    
+
     # ROM name = everything before device (joined)
     if device_idx is not None and device_idx > 0:
         result["rom_name"] = "_".join(parts[:device_idx]).replace("_", " ")
-        # Clean up common suffixes
         result["rom_name"] = result["rom_name"].strip()
     elif not result["rom_name"]:
         result["rom_name"] = name.replace("-", " ").replace("_", " ")
-    
+
     # Scan all parts for date, time, version, type, variant
-    date_pattern = re.compile(r"^\d{8}$")           # 20260923
-    time_pattern = re.compile(r"^\d{4}$")            # 1116 or 1631
-    version_pattern = re.compile(r"^\d+[\d.]*$")     # 17.0, 16, 14
-    
+    date_pattern = re.compile(r"^\d{8}$")
+    time_pattern = re.compile(r"^\d{4}$")
+    version_pattern = re.compile(r"^\d+[\d.]*$")
+
     for p in parts:
         pl = p.lower()
-        
-        # Date: 8 digits
+
         if not result["build_date"] and date_pattern.match(p):
             result["build_date"] = p
             continue
-        
-        # Time: 4 digits (but not if it's part of version like 17.0)
+
         if not result["build_time"] and time_pattern.match(p) and not version_pattern.match(p):
             result["build_time"] = p
             continue
-        
-        # Version: starts with digit and has dots/digits
+
         if not result["version"] and version_pattern.match(p):
             result["version"] = p
             continue
-        
-        # Build type / variant keywords
+
         if pl in ("unofficial", "official", "beta", "stable", "test", "nightly", "weekly"):
             if not result["build_type"]:
                 result["build_type"] = pl
             continue
-        
+
         if pl in ("userdebug", "user", "eng"):
             if not result["variant"]:
                 result["variant"] = pl
             continue
-    
+
     return result
 
 
 def detect_rom_details(zip_path: str, props: dict) -> dict:
-    """Detect ROM name, version, Android version, date, time — primarily from filename."""
+    """Detect ROM name, version, Android version, date, time - primarily from filename."""
     fname_details = parse_filename_details(zip_path, DEVICE_CODENAME)
-    
+
     rom_name = ROM_NAME_OVERRIDE or fname_details["rom_name"] or ""
     version = ROM_VERSION_OVERRIDE or fname_details["version"] or ""
     android = ANDROID_VERSION_OVERRIDE or ""
@@ -288,7 +254,7 @@ def detect_rom_details(zip_path: str, props: dict) -> dict:
     build_time = fname_details["build_time"] or ""
     build_type = fname_details["build_type"] or ""
     variant = fname_details["variant"] or ""
-    
+
     # From build.prop (fallback only)
     if props:
         if not rom_name:
@@ -310,7 +276,7 @@ def detect_rom_details(zip_path: str, props: dict) -> dict:
             build_date = props.get("ro.build.date", "")
         if not build_time:
             build_time = props.get("ro.build.time", "")
-    
+
     # Format date from YYYYMMDD to "28 Nov 2026"
     if build_date and not build_date.startswith(("Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                                   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")):
@@ -319,19 +285,19 @@ def detect_rom_details(zip_path: str, props: dict) -> dict:
             build_date = dt.strftime("%d %b %Y")
         except Exception:
             pass
-    
+
     # Format time from HHMM to "HH:MM"
     if build_time and len(build_time) == 4 and build_time.isdigit():
         build_time = f"{build_time[:2]}:{build_time[2:]}"
-    
+
     # Fallback version from filename date if no version found
     if not version and fname_details["build_date"]:
         version = fname_details["build_date"]
-    
+
     # Fallback ROM name from filename stem
     if not rom_name:
         rom_name = Path(zip_path).stem.replace("-", " ").replace("_", " ")
-    
+
     return {
         "rom_name": rom_name.strip(),
         "version": version,
@@ -345,6 +311,7 @@ def detect_rom_details(zip_path: str, props: dict) -> dict:
         "build_type": build_type or BUILD_TYPE,
         "variant": variant,
     }
+
 
 
 # ==================== UPLOADS ====================
@@ -423,32 +390,17 @@ def upload_file(label: str, file_path: str):
 
 
 # ==================== TELEGRAM ====================
-def build_telegram_message(details: dict, links: dict) -> str:
-    """Build the HTML Telegram release message matching reference format."""
+def build_telegram_message(details: dict) -> str:
+    """Build the HTML Telegram release message matching reference format.
+    Links are NOT in the body - they are inline keyboard buttons."""
     lines = [
         f"<b>{esc(details['rom_name'])}</b> {esc(details['version'])} · {esc(details['device'])}",
         f"Android: {esc(details['android'])} | {esc(details['build_type'])}",
         f"Date: {esc(details['build_date'])} | Time: {esc(details['build_time'])}",
         f"By: {esc(details['maintainer'])}",
         "",
-        "<b>Downloads:</b>",
+        "<b>⚠️ Flash at your own risk. Always back up your data before flashing.</b>",
     ]
-
-    # Add download links if available, otherwise show placeholder links for test
-    for label in ("rom", "boot", "vbmeta", "v_boot"):
-        entry = links.get(label, {})
-        if entry.get("pixeldrain") or entry.get("gofile"):
-            if entry.get("pixeldrain"):
-                lines.append(f"📥 {label.upper()} • Pixeldrain: {entry['pixeldrain']}")
-            if entry.get("gofile"):
-                lines.append(f"📥 {label.upper()} • GoFile: {entry['gofile']}")
-        else:
-            # Test/placeholder links when no real upload done
-            lines.append(f"📥 {label.upper()} • Pixeldrain: https://pixeldrain.com/u/test")
-            lines.append(f"📥 {label.upper()} • GoFile: https://gofile.io/d/test")
-
-    lines.append("")
-    lines.append("<b>⚠️ Flash at your own risk. Always back up your data before flashing.</b>")
     return "\n".join(lines)
 
 
@@ -467,6 +419,32 @@ def build_inline_keyboard(links: dict):
     # Flashing Guide button
     rows.append([{"text": "📖 Flashing Guide", "url": "https://github.com/MxT404/Release"}])
     return {"inline_keyboard": rows} if rows else None
+
+
+def fetch_banner_from_repo(rom_name: str) -> str | None:
+    """Try to download a banner image from tiraq-official/banner_repo."""
+    if not rom_name:
+        return None
+    candidates = [
+        f"{rom_name}.png",
+        f"{rom_name}.jpg",
+        f"{rom_name}.jpeg",
+        f"{rom_name.lower()}.png",
+        f"{rom_name.lower()}.jpg",
+        f"{rom_name.lower()}.jpeg",
+    ]
+    for name in candidates:
+        url = f"https://raw.githubusercontent.com/tiraq-official/banner_repo/main/{name}"
+        try:
+            r = requests.get(url, timeout=20)
+            if r.status_code == 200 and r.headers.get("content-type", "").startswith("image/"):
+                path = f"/tmp/banner_{rom_name}{os.path.splitext(name)[1]}"
+                with open(path, "wb") as f:
+                    f.write(r.content)
+                return path
+        except Exception:
+            continue
+    return None
 
 
 def send_telegram_message(text: str, photo_path: str | None = None, reply_markup: dict | None = None) -> bool:
@@ -518,14 +496,14 @@ def main():
         sys.stdout.write(C.CLEAR + C.HOME)
         sys.stdout.flush()
 
-    banner = r"""
+    banner_art = r"""
  _ __ ___  _ __ ___        _   _ _ __ | | ___   __ _  __| |
 | '__/ _ \| '_ ` _ \ _____| | | | '_ \| |/ _ \ / _` |/ _` |
 | | | (_) | | | | | |_____| |_| | |_) | | (_) | (_| | (_| |
 |_|  \___/|_| |_| |_|      \__,_| .__/|_|\___/ \__,_|\__,_|
                                 |_|
 """
-    print(paint(banner.rstrip("\n"), C.CYAN, C.BOLD))
+    print(paint(banner_art.rstrip("\n"), C.CYAN, C.BOLD))
     print()
 
     if not DEVICE_CODENAME:
@@ -598,16 +576,19 @@ def main():
                 print(f"  {paint('✗', C.RED)} {res.fname} → {res.error}")
 
     print()
-    msg = build_telegram_message(details, links)
+    msg = build_telegram_message(details)
     reply_markup = build_inline_keyboard(links)
 
-    # Look for a banner image in the product dir
+    # Look for a banner image: local first, then fetch from repo
     photo_path = None
     for banner_name in ("banner.png", "banner.jpg", "banner.jpeg", "poster.png", "poster.jpg"):
         p = Path(product_dir) / banner_name
         if p.is_file():
             photo_path = str(p)
             break
+
+    if not photo_path:
+        photo_path = fetch_banner_from_repo(details["rom_name"])
 
     if send_telegram_message(msg, photo_path=photo_path, reply_markup=reply_markup):
         print(f"  {paint('✓', C.GREEN, C.BOLD)} Telegram release post sent.")
