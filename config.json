@@ -10,7 +10,7 @@
   "build_type": "release",
   "release": "cp2a",
   "jobs": 0,
-  "build_root": "/home/YOURUSER/android",
+  "build_root": "~/android",
   "output_glob": "out/target/product/{device}/*.zip",
   "update_interval": 60,
   "progress_bar_width": 12,

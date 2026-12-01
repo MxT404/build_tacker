@@ -592,6 +592,12 @@ def load_config() -> dict:
                 cfg.update(json.load(f))
         except Exception as e:
             print(f"warning: could not parse {CONFIG_PATH}: {e}")
+    # Expand ~ and environment variables in path settings so you never
+    # have to hardcode your username in config.json.
+    path_keys = ("log_file", "state_file", "build_root", "error_log", "output_glob")
+    for k in path_keys:
+        if k in cfg and isinstance(cfg[k], str):
+            cfg[k] = os.path.expanduser(os.path.expandvars(cfg[k]))
     return cfg
 
 
