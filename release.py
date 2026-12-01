@@ -64,7 +64,7 @@ TELEGRAM_CHAT_ID = _env("TELEGRAM_CHAT_ID", "")
 PIXELDRAIN_API_KEY = _env("PIXELDRAIN_API_KEY", "")
 GOFILE_API_KEY = _env("GOFILE_API_KEY", "")
 
-MAINTAINER = _env("MAINTAINER", "maintainer")
+MAINTAINER = _env("MAINTAINER", "MinitxT")
 BUILD_TYPE = _env("BUILD_TYPE", "Unofficial")
 DEVICE_CODENAME = _env("DEVICE_CODENAME", "") or _cfg.get("device", "")
 
