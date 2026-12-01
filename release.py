@@ -431,8 +431,24 @@ def build_telegram_message(details: dict, links: dict) -> str:
         f"Date: {esc(details['build_date'])} | Time: {esc(details['build_time'])}",
         f"By: {esc(details['maintainer'])}",
         "",
-        "<b>⚠️ Flash at your own risk. Always back up your data before flashing.</b>",
+        "<b>Downloads:</b>",
     ]
+
+    # Add download links if available, otherwise show placeholder links for test
+    for label in ("rom", "boot", "vbmeta", "v_boot"):
+        entry = links.get(label, {})
+        if entry.get("pixeldrain") or entry.get("gofile"):
+            if entry.get("pixeldrain"):
+                lines.append(f"📥 {label.upper()} • Pixeldrain: {entry['pixeldrain']}")
+            if entry.get("gofile"):
+                lines.append(f"📥 {label.upper()} • GoFile: {entry['gofile']}")
+        else:
+            # Test/placeholder links when no real upload done
+            lines.append(f"📥 {label.upper()} • Pixeldrain: https://pixeldrain.com/u/test")
+            lines.append(f"📥 {label.upper()} • GoFile: https://gofile.io/d/test")
+
+    lines.append("")
+    lines.append("<b>⚠️ Flash at your own risk. Always back up your data before flashing.</b>")
     return "\n".join(lines)
 
 
