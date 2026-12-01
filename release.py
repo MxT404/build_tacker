@@ -4,12 +4,13 @@ build_tacker - ROM Upload Script
 
 After a successful build, this script:
   1. Scans out/target/product/<device>/ for the newest full ROM .zip
-     (ignoring ota, fastboot, target-files) plus boot.img and dtbo.img.
+     (ignoring ota, fastboot, target-files) plus boot.img, vbmeta.img, v_boot.img.
   2. Detects ROM name, version, Android version, build date/time from
      build.prop and the zip filename.
   3. Uploads files to Pixeldrain and GoFile (4 MB chunked streaming,
      parallel workers, up to 3 retries per file).
-  4. Posts a clean Telegram release message with download links.
+  4. Posts a clean Telegram release message with download buttons
+     (Pixeldrain & GoFile) for ROM, Boot, Vbmeta, V_Boot.
 
 Usage:
     python3 release.py             # full scan, upload, and Telegram post
@@ -149,9 +150,10 @@ def find_latest_full_zip(product_dir: str):
 
 
 def find_sidecar_files(product_dir: str):
+    """Find boot.img, vbmeta.img, v_boot.img in product_dir."""
     pdir = Path(product_dir)
     result = {}
-    for fname in ("boot.img", "dtbo.img"):
+    for fname in ("boot.img", "vbmeta.img", "v_boot.img"):
         p = pdir / fname
         result[fname] = str(p) if p.is_file() else None
     return result
@@ -215,8 +217,8 @@ def detect_rom_details(zip_path: str, props: dict):
         try:
             ts = Path(zip_path).stat().st_mtime
             dt = datetime.fromtimestamp(ts)
-            build_date = dt.strftime("%Y-%m-%d")
-            build_time = dt.strftime("%H:%M:%S")
+            build_date = dt.strftime("%d %b %Y")
+            build_time = dt.strftime("%H:%M")
         except Exception:
             pass
 
@@ -311,44 +313,67 @@ def upload_file(label: str, file_path: str):
 
 # ==================== TELEGRAM ====================
 def build_telegram_message(details: dict, links: dict) -> str:
+    """Build the HTML Telegram release message matching reference format."""
     lines = [
-        f"<b>{esc(details['rom_name'])}</b> {esc(details['version'])}",
-        f"<b>{esc(details['device'])}</b> • {esc(details['build_type'])}",
-        f"by {esc(details['maintainer'])}",
-        f"{esc(details['build_date'])} {esc(details['build_time'])}",
+        f"<b>{esc(details['rom_name'])}</b> {esc(details['version'])} · {esc(details['device'])}",
+        f"Android: {esc(details['android'])} | {esc(details['build_type'])}",
+        f"Date: {esc(details['build_date'])} | Time: {esc(details['build_time'])}",
+        f"By: {esc(details['maintainer'])}",
         "",
-        "<b>Downloads:</b>",
+        "<b>⚠️ Flash at your own risk. Always back up your data before flashing.</b>",
     ]
-
-    for label in ("rom", "boot", "dtbo"):
-        entry = links.get(label, {})
-        if entry.get("pixeldrain"):
-            lines.append(f"📥 {label.upper()} • Pixeldrain: {entry['pixeldrain']}")
-        if entry.get("gofile"):
-            lines.append(f"📥 {label.upper()} • GoFile: {entry['gofile']}")
-
-    lines.append("")
-    lines.append("<b>⚠️ Flash at your own risk.</b>")
     return "\n".join(lines)
 
 
-def send_telegram_message(text: str) -> bool:
+def build_inline_keyboard(links: dict):
+    """Build inline keyboard with Pixeldrain & GoFile buttons per file type."""
+    rows = []
+    for label in ("rom", "boot", "vbmeta", "v_boot"):
+        entry = links.get(label, {})
+        row = []
+        if entry.get("pixeldrain"):
+            row.append({"text": f"{label.upper()} • Pixeldrain", "url": entry["pixeldrain"]})
+        if entry.get("gofile"):
+            row.append({"text": f"{label.upper()} • GoFile", "url": entry["gofile"]})
+        if row:
+            rows.append(row)
+    return {"inline_keyboard": rows} if rows else None
+
+
+def send_telegram_message(text: str, photo_path: str | None = None, reply_markup: dict | None = None) -> bool:
+    """Send a message (or photo with caption + inline keyboard) to Telegram."""
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
         print("  Telegram not configured - skipping post.")
         return False
 
     try:
-        url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-        r = requests.post(
-            url,
-            data={
+        if photo_path and os.path.isfile(photo_path):
+            url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendPhoto"
+            data = {
+                "chat_id": str(TELEGRAM_CHAT_ID),
+                "caption": text,
+                "parse_mode": "HTML",
+            }
+            if reply_markup:
+                data["reply_markup"] = json.dumps(reply_markup)
+            with open(photo_path, "rb") as f:
+                r = requests.post(
+                    url,
+                    data=data,
+                    files={"photo": f},
+                    timeout=60,
+                )
+        else:
+            url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+            data = {
                 "chat_id": str(TELEGRAM_CHAT_ID),
                 "text": text,
                 "parse_mode": "HTML",
                 "disable_web_page_preview": True,
-            },
-            timeout=30,
-        )
+            }
+            if reply_markup:
+                data["reply_markup"] = json.dumps(reply_markup)
+            r = requests.post(url, data=data, timeout=30)
         return r.status_code == 200
     except Exception as e:
         print(f"  {paint('telegram error:', C.RED)} {e}")
@@ -406,7 +431,7 @@ def main():
     print(f"  {paint('Path:', C.CYAN)} {zip_path}")
 
     sidecars = find_sidecar_files(product_dir)
-    for fname in ("boot.img", "dtbo.img"):
+    for fname in ("boot.img", "vbmeta.img", "v_boot.img"):
         if sidecars[fname]:
             size = Path(sidecars[fname]).stat().st_size
             print(f"  {paint(fname.upper(), C.CYAN)} {fname} ({size / (1024*1024):.2f} MB)")
@@ -420,8 +445,10 @@ def main():
     targets = [("ROM", zip_path)]
     if sidecars.get("boot.img"):
         targets.append(("Boot", sidecars["boot.img"]))
-    if sidecars.get("dtbo.img"):
-        targets.append(("Dtbo", sidecars["dtbo.img"]))
+    if sidecars.get("vbmeta.img"):
+        targets.append(("Vbmeta", sidecars["vbmeta.img"]))
+    if sidecars.get("v_boot.img"):
+        targets.append(("V_Boot", sidecars["v_boot.img"]))
 
     links = {}
     with ThreadPoolExecutor(max_workers=UPLOAD_WORKERS) as executor:
@@ -443,7 +470,17 @@ def main():
 
     print()
     msg = build_telegram_message(details, links)
-    if send_telegram_message(msg):
+    reply_markup = build_inline_keyboard(links)
+
+    # Look for a banner image in the product dir
+    photo_path = None
+    for banner_name in ("banner.png", "banner.jpg", "banner.jpeg", "poster.png", "poster.jpg"):
+        p = Path(product_dir) / banner_name
+        if p.is_file():
+            photo_path = str(p)
+            break
+
+    if send_telegram_message(msg, photo_path=photo_path, reply_markup=reply_markup):
         print(f"  {paint('✓', C.GREEN, C.BOLD)} Telegram release post sent.")
     else:
         print(f"  {paint('⚠', C.YELLOW)} Telegram post skipped or failed.")

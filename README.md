@@ -70,6 +70,47 @@ Exit code: 1
 ```
 No error log and no file is shared (as you requested: "don't share logs").
 
+## ROM Upload Script (`release.py`)
+
+After a successful build, run `python3 release.py` to upload and share your ROM:
+
+**Features:**
+- Scans `out/target/product/<device>/` for the newest full ROM `.zip` (skips OTA, fastboot, target-files)
+- Finds `boot.img`, `vbmeta.img`, `v_boot.img` if present
+- Detects ROM name, version, Android version, build date/time from `build.prop`
+- Uploads to Pixeldrain and GoFile (with API keys, 3 retries per file)
+- Posts to Telegram with banner image and inline download buttons matching this format:
+
+```
+Lunaris 3.13 · fogos
+Android: 16 | Unofficial
+Date: 28 Nov 2026 | Time: 16:31
+By: tiraq
+
+⚠️ Flash at your own risk. Always back up your data before flashing.
+
+[ROM • Pixeldrain] [ROM • GoFile]
+[Boot • Pixeldrain] [Boot • GoFile]
+[VBMETA • Pixeldrain] [VBMETA • GoFile]
+[V_BOOT • Pixeldrain] [V_BOOT • GoFile]
+```
+
+**Usage:**
+```bash
+python3 release.py             # full upload + Telegram post
+python3 release.py --dry-run   # test detection (no upload)
+python3 release.py --debug     # extra diagnostics
+```
+
+**Configuration** (environment variables or `config.json`):
+- `TELEGRAM_TOKEN` / `TELEGRAM_CHAT_ID` — already set
+- `PIXELDRAIN_API_KEY` — for Pixeldrain uploads
+- `GOFILE_API_KEY` — for GoFile uploads
+- `DEVICE_CODENAME` — set to `veux` in config.json
+- `MAINTAINER`, `BUILD_TYPE` — optional
+
+**Banner image:** Place a `banner.png` (or .jpg) in `out/target/product/<device>/` to show as the release poster.
+
 ## Commands (in the bot)
 - `/status` — current build status
 - `/last` — result of the last build
