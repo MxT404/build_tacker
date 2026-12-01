@@ -112,7 +112,7 @@ python3 release.py --debug     # extra diagnostics
 - `MAINTAINER` — always `MinitxT`
 - `BUILD_TYPE` — auto-detected from filename
 
-**Banner image:** Place a `banner.png` (or .jpg) in `out/targetproduct/<device>/` to show as the release poster.
+**Banner image:** Place a `banner.png` (or .jpg) in `out/target/product/<device>/` to show as the release poster. If no local banner is found, the bot tries to download one from `tiraq-official/banner_repo` based on your ROM name.
 
 ## Commands (in the bot)
 - `/status` — current build status
