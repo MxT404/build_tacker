@@ -18,6 +18,8 @@
   "min_total": 100,
   "min_build_seconds": 60,
   "stale_seconds": 900,
+  "PIXELDRAIN_API_KEY": "17633027-f70d-410d-a868-87db08b2b460",
+  "GOFILE_API_KEY": "dTNPjLjSMkeprqiEFiEZb4QzfcvEaCzP",
   "quotes": [
     "Proofreading your code... with a very judgmental compiler.",
     "Teaching the linker some manners.",
