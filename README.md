@@ -82,7 +82,7 @@ After a successful build, run `python3 release.py` to upload and share your ROM:
 - Posts to Telegram with banner image and inline download buttons matching this format:
 
 ```
-Lunaris 3.13 · fogos
+Lunaris 3.13 · veux
 Android: 16 | Unofficial
 Date: 28 Nov 2026 | Time: 16:31
 By: tiraq
@@ -93,6 +93,7 @@ By: tiraq
 [Boot • Pixeldrain] [Boot • GoFile]
 [VBMETA • Pixeldrain] [VBMETA • GoFile]
 [V_BOOT • Pixeldrain] [V_BOOT • GoFile]
+[📖 Flashing Guide]
 ```
 
 **Usage:**

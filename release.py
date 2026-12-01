@@ -337,6 +337,8 @@ def build_inline_keyboard(links: dict):
             row.append({"text": f"{label.upper()} • GoFile", "url": entry["gofile"]})
         if row:
             rows.append(row)
+    # Flashing Guide button
+    rows.append([{"text": "📖 Flashing Guide", "url": "https://github.com/MxT404/Release"}])
     return {"inline_keyboard": rows} if rows else None
 
 
