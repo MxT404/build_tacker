@@ -222,7 +222,9 @@ def parse_filename_details(zip_path: str, device: str) -> dict:
             result["build_date"] = p
             continue
 
-        if not result["build_time"] and time_pattern.match(p) and not version_pattern.match(p):
+        # Time: 4 digits (e.g. 1116, 1631) - check before version so 4-digit
+        # times aren't swallowed by the version pattern
+        if not result["build_time"] and time_pattern.match(p):
             result["build_time"] = p
             continue
 
