@@ -81,6 +81,33 @@ UPLOAD_GOFILE = bool(GOFILE_API_KEY)
 
 ZIP_EXCLUDE_KEYWORDS = ("ota", "incremental", "fastboot", "target_files", "target-files")
 
+# Nice display names for known ROMs (lowercase-normalized key -> display)
+DISPLAY_NAMES = {
+    "aospa": "AOSPA",
+    "pixelos": "PixelOS",
+    "evolutionx": "EvolutionX",
+    "voltageos": "VoltageOS",
+    "risingos": "RisingOS",
+    "lineage": "LineageOS",
+    "lineageos": "LineageOS",
+    "crdroid": "crDroid",
+    "lunaris": "Lunaris",
+    "axion": "Axion",
+    "mistos": "Mistos",
+    "infinityx": "InfinityX",
+    "resurrectedremix": "ResurrectionRemix",
+    "resurrectionremix": "ResurrectionRemix",
+}
+
+
+def display_rom_name(name: str) -> str:
+    """Return a nicely-cased ROM name (e.g. 'aospa' -> 'AOSPA', 'pixelos' -> 'PixelOS')."""
+    key = re.sub(r"[^a-z0-9]", "", (name or "").lower())
+    if key in DISPLAY_NAMES:
+        return DISPLAY_NAMES[key]
+    return (name or "").strip()
+
+
 # ==================== TERMINAL UI ====================
 class C:
     RESET = "\033[0m"
@@ -300,6 +327,14 @@ def detect_rom_details(zip_path: str, props: dict) -> dict:
     if not rom_name:
         rom_name = Path(zip_path).stem.replace("-", " ").replace("_", " ")
 
+    # Nice display name (e.g. 'aospa' -> 'AOSPA', 'pixelos' -> 'PixelOS')
+    rom_name = display_rom_name(rom_name)
+
+    # If Android version is still unknown (no build.prop), try the filename
+    # version number when it looks like an Android release (10-25).
+    if not android and version and version.isdigit() and 10 <= int(version) <= 25:
+        android = version
+
     return {
         "rom_name": rom_name.strip(),
         "version": version,
@@ -423,29 +458,45 @@ def build_inline_keyboard(links: dict):
     return {"inline_keyboard": rows} if rows else None
 
 
+def _normalize_name(s: str) -> str:
+    """Lowercase and strip non-alphanumerics so 'AOSPA' == 'aospa', 'crDroid' == 'crdroid'."""
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
 def fetch_banner_from_repo(rom_name: str) -> str | None:
-    """Look for a banner image in the local banners/ folder."""
+    """Look for a banner image in the local banners/ folder, matched by ROM name.
+
+    Matching is case-insensitive and ignores spaces/hyphens/underscores, so
+    e.g. 'EvolutionX' matches 'evolutionx.png' and 'crDroid' matches 'crdroid.jpg'.
+    """
     if not rom_name:
         return None
     banners_dir = SCRIPT_DIR / "banners"
     if not banners_dir.is_dir():
         return None
-    candidates = [
-        f"{rom_name}.png",
-        f"{rom_name}.jpg",
-        f"{rom_name}.jpeg",
-        f"{rom_name.lower()}.png",
-        f"{rom_name.lower()}.jpg",
-        f"{rom_name.lower()}.jpeg",
-        f"{rom_name.upper()}.png",
-        f"{rom_name.upper()}.jpg",
-        f"{rom_name.upper()}.jpeg",
-    ]
-    for name in candidates:
-        p = banners_dir / name
-        if p.is_file():
-            return str(p)
+
+    target = _normalize_name(rom_name)
+    if not target:
+        return None
+
+    # Collect all image files in banners/
+    images = []
+    for ext in ("*.png", "*.jpg", "*.jpeg", "*.webp"):
+        images.extend(banners_dir.glob(ext))
+
+    # 1) Exact (normalized) stem match
+    for img in images:
+        if _normalize_name(img.stem) == target:
+            return str(img)
+
+    # 2) ROM name contains the banner stem or vice-versa (e.g. 'pixelos' in 'pixelosunofficial')
+    for img in images:
+        stem = _normalize_name(img.stem)
+        if stem and (stem in target or target in stem):
+            return str(img)
+
     return None
+
 
 
 def send_telegram_message(text: str, photo_path: str | None = None, reply_markup: dict | None = None) -> bool:
