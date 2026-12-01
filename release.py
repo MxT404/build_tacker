@@ -422,8 +422,11 @@ def build_inline_keyboard(links: dict):
 
 
 def fetch_banner_from_repo(rom_name: str) -> str | None:
-    """Try to download a banner image from tiraq-official/banner_repo."""
+    """Look for a banner image in the local banners/ folder."""
     if not rom_name:
+        return None
+    banners_dir = SCRIPT_DIR / "banners"
+    if not banners_dir.is_dir():
         return None
     candidates = [
         f"{rom_name}.png",
@@ -432,18 +435,14 @@ def fetch_banner_from_repo(rom_name: str) -> str | None:
         f"{rom_name.lower()}.png",
         f"{rom_name.lower()}.jpg",
         f"{rom_name.lower()}.jpeg",
+        f"{rom_name.upper()}.png",
+        f"{rom_name.upper()}.jpg",
+        f"{rom_name.upper()}.jpeg",
     ]
     for name in candidates:
-        url = f"https://raw.githubusercontent.com/tiraq-official/banner_repo/main/{name}"
-        try:
-            r = requests.get(url, timeout=20)
-            if r.status_code == 200 and r.headers.get("content-type", "").startswith("image/"):
-                path = f"/tmp/banner_{rom_name}{os.path.splitext(name)[1]}"
-                with open(path, "wb") as f:
-                    f.write(r.content)
-                return path
-        except Exception:
-            continue
+        p = banners_dir / name
+        if p.is_file():
+            return str(p)
     return None
 
 
