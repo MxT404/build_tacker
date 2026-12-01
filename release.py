@@ -206,24 +206,134 @@ def detect_rom_details(zip_path: str, props: dict):
         if not build_time:
             build_time = props.get("ro.build.time", "")
 
-    if not rom_name:
-        rom_name = Path(zip_path).stem
-    if not version:
-        m = re.search(r"(\d{8})", Path(zip_path).name)
-        if m:
-            version = m.group(1)
+def parse_filename_details(zip_path: str, device: str) -> dict:
+    """Parse ROM name, version, date, time, build type from zip filename.
+    
+    Examples:
+        PixelOS_veux-17.0-20260923-1116-initial-install.zip
+        aosp-calcite-unofficial-veux-20261126-userdebug-
+    """
+    name = Path(zip_path).stem  # filename without extension
+    parts = re.split(r"[-_]", name)
+    
+    result = {
+        "rom_name": "",
+        "version": "",
+        "build_date": "",
+        "build_time": "",
+        "build_type": "",
+        "variant": "",
+    }
+    
+    # Find device position in parts
+    device_idx = None
+    for i, p in enumerate(parts):
+        if p.lower() == device.lower():
+            device_idx = i
+            break
+    
+    # ROM name = everything before device (joined)
+    if device_idx is not None and device_idx > 0:
+        result["rom_name"] = "_".join(parts[:device_idx]).replace("_", " ")
+        # Clean up common suffixes
+        result["rom_name"] = result["rom_name"].strip()
+    elif not result["rom_name"]:
+        result["rom_name"] = name.replace("-", " ").replace("_", " ")
+    
+    # Scan all parts for date, time, version, type, variant
+    date_pattern = re.compile(r"^\d{8}$")           # 20260923
+    time_pattern = re.compile(r"^\d{4}$")            # 1116 or 1631
+    version_pattern = re.compile(r"^\d+[\d.]*$")     # 17.0, 16, 14
+    
+    for p in parts:
+        pl = p.lower()
+        
+        # Date: 8 digits
+        if not result["build_date"] and date_pattern.match(p):
+            result["build_date"] = p
+            continue
+        
+        # Time: 4 digits (but not if it's part of version like 17.0)
+        if not result["build_time"] and time_pattern.match(p) and not version_pattern.match(p):
+            result["build_time"] = p
+            continue
+        
+        # Version: starts with digit and has dots/digits
+        if not result["version"] and version_pattern.match(p):
+            result["version"] = p
+            continue
+        
+        # Build type / variant keywords
+        if pl in ("unofficial", "official", "beta", "stable", "test", "nightly", "weekly"):
+            if not result["build_type"]:
+                result["build_type"] = pl
+            continue
+        
+        if pl in ("userdebug", "user", "eng"):
+            if not result["variant"]:
+                result["variant"] = pl
+            continue
+    
+    return result
 
-    if not build_date:
+
+def detect_rom_details(zip_path: str, props: dict) -> dict:
+    """Detect ROM name, version, Android version, date, time — primarily from filename."""
+    fname_details = parse_filename_details(zip_path, DEVICE_CODENAME)
+    
+    rom_name = ROM_NAME_OVERRIDE or fname_details["rom_name"] or ""
+    version = ROM_VERSION_OVERRIDE or fname_details["version"] or ""
+    android = ANDROID_VERSION_OVERRIDE or ""
+    build_date = fname_details["build_date"] or ""
+    build_time = fname_details["build_time"] or ""
+    build_type = fname_details["build_type"] or ""
+    variant = fname_details["variant"] or ""
+    
+    # From build.prop (fallback only)
+    if props:
+        if not rom_name:
+            for k in ("ro.lineage.version", "ro.modversion", "ro.rom.version",
+                      "ro.build.display.id", "ro.product.system.version"):
+                if k in props and props[k]:
+                    rom_name = props[k]
+                    break
+        if not version:
+            for k in ("ro.lineage.version", "ro.modversion"):
+                if k in props and props[k]:
+                    m = re.search(r"(\d[\d.\w-]+)", props[k])
+                    if m:
+                        version = m.group(1)
+                        break
+        if not android:
+            android = props.get("ro.build.version.release", "")
+        if not build_date:
+            build_date = props.get("ro.build.date", "")
+        if not build_time:
+            build_time = props.get("ro.build.time", "")
+    
+    # Format date from YYYYMMDD to "28 Nov 2026"
+    if build_date and not build_date.startswith(("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                                  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")):
         try:
-            ts = Path(zip_path).stat().st_mtime
-            dt = datetime.fromtimestamp(ts)
+            dt = datetime.strptime(build_date, "%Y%m%d")
             build_date = dt.strftime("%d %b %Y")
-            build_time = dt.strftime("%H:%M")
         except Exception:
             pass
-
+    
+    # Format time from HHMM to "HH:MM"
+    if build_time and len(build_time) == 4 and build_time.isdigit():
+        build_time = f"{build_time[:2]}:{build_time[2:]}"
+    
+    # Fallback version from filename date if no version found
+    if not version and fname_details["build_date"]:
+        version = fname_details["build_date"]
+    
+    # Fallback ROM name from filename stem
+    if not rom_name:
+        rom_name = Path(zip_path).stem.replace("-", " ").replace("_", " ")
+    
     return {
-        "rom_name": rom_name,
+        "rom_name": rom_name.strip(),
         "version": version,
         "android": android,
         "build_date": build_date,
@@ -232,7 +342,8 @@ def detect_rom_details(zip_path: str, props: dict):
         "zip_size": Path(zip_path).stat().st_size,
         "device": DEVICE_CODENAME,
         "maintainer": MAINTAINER,
-        "build_type": BUILD_TYPE,
+        "build_type": build_type or BUILD_TYPE,
+        "variant": variant,
     }
 
 

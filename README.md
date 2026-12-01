@@ -77,7 +77,8 @@ After a successful build, run `python3 release.py` to upload and share your ROM:
 **Features:**
 - Scans `out/target/product/<device>/` for the newest full ROM `.zip` (skips OTA, fastboot, target-files)
 - Finds `boot.img`, `vbmeta.img`, `v_boot.img` if present
-- Detects ROM name, version, Android version, build date/time from `build.prop`
+- **Auto-detects ROM name, device codename, version, build date/time, and build type from the zip filename** (e.g. `PixelOS_veux-17.0-20260923-1116-initial-install.zip`)
+- Falls back to `build.prop` if filename parsing doesn't find something
 - Uploads to Pixeldrain and GoFile (with API keys, 3 retries per file)
 - Posts to Telegram with banner image and inline download buttons matching this format:
 
@@ -85,7 +86,7 @@ After a successful build, run `python3 release.py` to upload and share your ROM:
 Lunaris 3.13 · veux
 Android: 16 | Unofficial
 Date: 28 Nov 2026 | Time: 16:31
-By: tiraq
+By: MinitxT
 
 ⚠️ Flash at your own risk. Always back up your data before flashing.
 
@@ -107,10 +108,11 @@ python3 release.py --debug     # extra diagnostics
 - `TELEGRAM_TOKEN` / `TELEGRAM_CHAT_ID` — already set
 - `PIXELDRAIN_API_KEY` — for Pixeldrain uploads
 - `GOFILE_API_KEY` — for GoFile uploads
-- `DEVICE_CODENAME` — set to `veux` in config.json
-- `MAINTAINER`, `BUILD_TYPE` — optional
+- `DEVICE_CODENAME` — set to `veux` in config.json (auto-detected from source tree)
+- `MAINTAINER` — always `MinitxT`
+- `BUILD_TYPE` — auto-detected from filename
 
-**Banner image:** Place a `banner.png` (or .jpg) in `out/target/product/<device>/` to show as the release poster.
+**Banner image:** Place a `banner.png` (or .jpg) in `out/targetproduct/<device>/` to show as the release poster.
 
 ## Commands (in the bot)
 - `/status` — current build status
