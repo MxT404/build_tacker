@@ -41,7 +41,7 @@ source /path/to/build_tacker/rb
 ```
 Then build:
 ```
-rb brunch fogos -j16
+rb brunch <device-codename> -j16
 ```
 (or `rb ax -br`, `rb mka bacon` — whatever your ROM's build command is)
 
@@ -64,7 +64,7 @@ The detected device/ROM is saved to `config.json` and shown by the bot. So you d
 
 If the build fails, the bot sends only this:
 ```
-❌ Build Failed — My Custom ROM on fogos
+❌ Build Failed — <ROM> on <device>
 ⌛ After: X minutes, Y seconds
 Exit code: 1
 ```

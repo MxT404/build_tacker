@@ -50,7 +50,7 @@ DEFAULTS = {
 
     # Shown in the messages (device is auto-overridden from the source tree)
     "rom_name": "My Custom ROM",
-    "device": "fogos",
+    "device": "",
     "user_name": "maintainer",
 
     # "Configuration" block, like the reference screenshot
