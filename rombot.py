@@ -505,6 +505,7 @@ class RomBot:
             "/status \u2014 current build status",
             "/last \u2014 result of the last build",
             "/id \u2014 show this chat id",
+            "/credit \u2014 bot credits",
         ])
 
     def _status_text(self) -> str:
@@ -535,6 +536,14 @@ class RomBot:
             self.send_to(chat_id, f"\U0001F194 Your chat id: <code>{esc(chat_id)}</code>")
             return
 
+        if cmd == "credit":
+            self.send_message(
+                "\U0001F451 <b>Bot Credits</b>\n"
+                "Build tracker bot created and maintained by <b>saptak</b>.\n"
+                "Thanks for using build_tacker!"
+            )
+            return
+
         if str(chat_id) != self.chat_id:
             return  # ignore strangers
 
@@ -553,12 +562,15 @@ class RomBot:
             {"command": "status", "description": "Current build status"},
             {"command": "last", "description": "Last build result"},
             {"command": "id", "description": "Show this chat id"},
+            {"command": "credit", "description": "Bot credits"},
         ]))
         self.send_message(
             "\U0001F7E2 <b>build_tacker is online.</b>\n"
             f"Watching <code>{esc(self.cfg['log_file'])}</code> for "
             f"<b>{esc(self.cfg['rom_name'])}</b> on <code>{esc(self.cfg['device'])}</code>.\n"
-            "Start a build with <code>rb &lt;your build command&gt;</code>."
+            "Start a build with <code>rb &lt;your build command&gt;</code>.\n"
+            "\n"
+            "\U0001F451 <i>Created by saptak</i>"
         )
 
     def poll_loop(self):
