@@ -74,5 +74,4 @@ No error log and no file is shared (as you requested: "don't share logs").
 - `/status` — current build status
 - `/last` — result of the last build
 - `/id` — shows your chat ID
-- `/credit` — bot credits (created by saptak)
 
